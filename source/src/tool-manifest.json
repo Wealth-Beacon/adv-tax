@@ -1,0 +1,2573 @@
+{
+ "_comment": "Tool descriptions and argument schemas: the contract the model sees. The logic runs on the Wealth Beacon server.",
+ "tools": [
+  {
+   "name": "get_status",
+   "title": "Advance tax status",
+   "description": "Shows the current tax year, the next advance tax due date, whether the user's saved data on this Mac is set up, and which people, tax years and broker statements it holds. Call this first in any advance tax conversation and again after each step. It returns nextStep with its instructions in full, and the playbook of standing rules: follow them. If nextStep.stage is sign_in, call sign_in. Never returns amounts or PANs.",
+   "inputSchema": {
+    "properties": {
+     "date": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Date to evaluate, YYYY-MM-DD. Defaults to today in India.",
+      "title": "Date"
+     }
+    },
+    "title": "get_status_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "ingest_statement",
+   "title": "Import a broker statement",
+   "description": "Imports a broker statement into the user's saved data on this Mac (the file is read by Wealth Beacon and not kept there): a Zerodha Tax P&L, an INDmoney Tax P&L Report, a Groww stocks capital gains report or a Groww F&O or Commodities tax report (.xlsx), or a foreign broker's statement: a Morgan Stanley (StockPlan Connect), E*Trade, Schwab, Merrill, Vanguard, Robinhood or DriveWealth statement (.pdf) or INDmoney's US order report (.xls) or an Interactive Brokers Activity Statement (.csv, with its Trades section; each sale's lots give the purchase dates and costs). Checks it is the right report, reads every sale and files it under the user's PAN. Foreign sales are converted to rupees at the SBI TT buying rate. Groww's stocks report and foreign statements carry no PAN: if the result is pan_needed, ask the user for their PAN and call again with it. Returns counts, section totals, warnings and a masked PAN only. Files are accepted only from the user's AdvanceTax folder or, if the user allows it, Downloads.",
+   "inputSchema": {
+    "properties": {
+     "path": {
+      "description": "Absolute path to the .xlsx, .xls, .csv or .pdf file, e.g. /Users/me/Downloads/taxpnl-....xlsx",
+      "title": "Path",
+      "type": "string"
+     },
+     "pan": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The user's PAN, only after a pan_needed result (the report has none). Never guess or reuse a PAN from elsewhere.",
+      "title": "Pan"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "ingest_statement_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "get_fund_lots",
+   "title": "Fetch mutual fund and ETF sales from Otto",
+   "description": "Fetches the user's mutual fund and ETF sales for the tax year from their imported Otto data (their Wealth Beacon account) and saves them in the user's saved data on this Mac, with the tax rule for each sale. Call it in the funds stage, and again after the user imports more in the Otto app. Returns counts, what was stored and any warnings, never amounts or PANs. If it says there is nothing to import, tell the user to import their mutual funds in the Otto app and try again. The user must be signed in.",
+   "inputSchema": {
+    "properties": {
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2026-27. Defaults to this year.",
+      "title": "Tax Year"
+     }
+    },
+    "title": "get_fund_lots_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "get_recipe",
+   "title": "Get a broker recipe",
+   "description": "Returns the browser recipe for a broker (for example groww): the pages the agent may open, the report rows, the financial-year dropdown and the file names to expect. With a tax year it also returns each report's year label, year regex and file pattern filled in, and any learned repair for it (a path found after a step broke), which replaces the broken steps. Read-only.",
+   "inputSchema": {
+    "properties": {
+     "broker": {
+      "description": "Broker name, e.g. groww",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Broker",
+      "type": "string"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2026-27",
+      "title": "Tax Year"
+     }
+    },
+    "required": [
+     "broker"
+    ],
+    "title": "get_recipe_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "check_click",
+   "title": "Check a browser action against the recipe",
+   "description": "Call this before every page the agent opens and every element it clicks while fetching a statement. Returns allowed true or false with a reason. A refusal covers only that attempt: read the reason and try the page's own name for the element, its role as the page reports it, or another control that does the same, checking each again (up to five attempts per step); after five refused attempts, or a refusal about a login, session or payment page, stop and fall back to the manual download. Open: only the exact addresses the recipe lists. Click: refuses orders, payments, account, profile, login and similar labels and any form input. Read-only.",
+   "inputSchema": {
+    "properties": {
+     "broker": {
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Broker",
+      "type": "string"
+     },
+     "action": {
+      "description": "open a page, or click an element",
+      "enum": [
+       "open",
+       "click"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "url": {
+      "description": "Address to open, or the page the click is on",
+      "maxLength": 2048,
+      "title": "Url",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The clicked element's visible label",
+      "title": "Label"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The clicked element's role",
+      "title": "Role"
+     }
+    },
+    "required": [
+     "broker",
+     "action",
+     "url"
+    ],
+    "title": "check_click_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "find_download",
+   "title": "Find a downloaded report",
+   "description": "After the Download click, waits for the report's file to appear in the AdvanceTax folder or Downloads and finish writing, then returns its path for ingest_statement. Only files matching the recipe's file name for that report and tax year, written in the last minute (see max_age_seconds), are returned. Never reads the file.",
+   "inputSchema": {
+    "properties": {
+     "broker": {
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Broker",
+      "type": "string"
+     },
+     "report_id": {
+      "description": "Report id from the recipe, e.g. groww-stocks-cg",
+      "maxLength": 50,
+      "title": "Report Id",
+      "type": "string"
+     },
+     "tax_year": {
+      "description": "Tax year such as 2026-27",
+      "pattern": "^[0-9]{4}-[0-9]{2}$",
+      "title": "Tax Year",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "default": 30,
+      "description": "How long to wait for the file",
+      "maximum": 60,
+      "minimum": 0,
+      "title": "Wait Seconds",
+      "type": "integer"
+     },
+     "max_age_seconds": {
+      "default": 60,
+      "description": "Ignore files older than this; call right after the Download click",
+      "maximum": 900,
+      "minimum": 10,
+      "title": "Max Age Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "broker",
+     "report_id",
+     "tax_year"
+    ],
+    "title": "find_download_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "get_portal_recipe",
+   "title": "Get a government portal recipe",
+   "description": "Returns the browser recipe for the Income Tax portal (site incometax): the AIS, Form 26AS, or the e-Pay challan fill (document epay). The ordered steps say which are the USER's (login, OTP, captcha, the TRACES notice, and opening e-Pay Tax). A download names the file and the password hint. With a document and a tax year, the steps come with the year filled in. Read-only.",
+   "inputSchema": {
+    "properties": {
+     "site": {
+      "description": "Portal name, e.g. incometax",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Site",
+      "type": "string"
+     },
+     "document": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "ais, form26as or epay",
+      "title": "Document"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2025-26",
+      "title": "Tax Year"
+     }
+    },
+    "required": [
+     "site"
+    ],
+    "title": "get_portal_recipe_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "check_portal_step",
+   "title": "Check a portal step against the recipe",
+   "description": "Call before every page you open, every click, every dropdown choice and every field you type, for the AIS, Form 26AS, or the e-Pay fill (document epay). Allowed only if it is a step of that document, on the page the recipe names, with its label (and for a dropdown, its value). Pass the page address exactly as the address bar shows it, including any #/route; query strings are refused. Logins, OTPs and captchas are never allowed: they are the user's. A TRACES notice the recipe lists is action consent. Continue on the Tax Break Up page, anything past the challan, and login, session, OTP or password pages are refused for good: stop there and let the user pay. Any other refusal covers only that attempt: try the name the page shows the control by, or its recipe label, and check again, up to five attempts per step before asking the user to do it by hand. Read-only.",
+   "inputSchema": {
+    "properties": {
+     "site": {
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Site",
+      "type": "string"
+     },
+     "document": {
+      "description": "ais, form26as or epay",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Document",
+      "type": "string"
+     },
+     "action": {
+      "description": "open a page, click, choose a dropdown entry, type into a listed field, or consent",
+      "enum": [
+       "open",
+       "click",
+       "select",
+       "consent",
+       "type"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "url": {
+      "description": "Address to open, or the page the action is on",
+      "maxLength": 2048,
+      "title": "Url",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The element's visible label",
+      "title": "Label"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The element's role",
+      "title": "Role"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "For a dropdown: the entry chosen",
+      "title": "Value"
+     }
+    },
+    "required": [
+     "site",
+     "document",
+     "action",
+     "url"
+    ],
+    "title": "check_portal_step_mcpArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "find_portal_download",
+   "title": "Find a downloaded AIS or Form 26AS",
+   "description": "After the last click of a portal recipe, waits for the PDF to appear in the AdvanceTax folder or Downloads and finish writing, then returns its path for ingest_tax_document. Only files matching the recipe's name for that document and tax year, written in the last minute, are returned. Never reads the file.",
+   "inputSchema": {
+    "properties": {
+     "site": {
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Site",
+      "type": "string"
+     },
+     "document": {
+      "description": "ais or form26as",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Document",
+      "type": "string"
+     },
+     "tax_year": {
+      "description": "Tax year such as 2025-26",
+      "pattern": "^[0-9]{4}-[0-9]{2}$",
+      "title": "Tax Year",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "default": 30,
+      "description": "How long to wait for the file",
+      "maximum": 60,
+      "minimum": 0,
+      "title": "Wait Seconds",
+      "type": "integer"
+     },
+     "max_age_seconds": {
+      "default": 60,
+      "description": "Ignore files older than this; call right after the last click",
+      "maximum": 900,
+      "minimum": 10,
+      "title": "Max Age Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "site",
+     "document",
+     "tax_year"
+    ],
+    "title": "find_portal_download_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "record_payment",
+   "title": "Record tax already paid",
+   "description": "Saves one advance tax or self-assessment payment the user says they have already made (Challan 280), so the calculation counts it. Ask the user for the date and amount, and the BSR code and challan serial number from the receipt if they have it. Refuses a date in the future: never record a payment the user only plans to make. Recording the same payment twice changes nothing.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "RupeesArg": {
+      "description": "Rupees as plain text, e.g. 25000 or 25,000.50",
+      "maxLength": 20,
+      "type": "string"
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "date": {
+      "description": "Date paid, YYYY-MM-DD",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "title": "Date",
+      "type": "string"
+     },
+     "amount_rupees": {
+      "$ref": "#/$defs/RupeesArg"
+     },
+     "kind": {
+      "default": "advance",
+      "description": "advance: paid during the year. self_assessment: paid after the year ended.",
+      "enum": [
+       "advance",
+       "self_assessment"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "bsr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "7-digit BSR code from the challan receipt",
+      "title": "Bsr"
+     },
+     "challan_serial": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Challan serial number from the receipt",
+      "title": "Challan Serial"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "required": [
+     "date",
+     "amount_rupees"
+    ],
+    "title": "record_payment_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "remove_payment",
+   "title": "Remove a recorded payment",
+   "description": "Deletes a payment that was recorded by mistake. Give the same date, amount and kind. If two payments are otherwise identical, add the BSR code and challan serial from the receipt to remove just one.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "RupeesArg": {
+      "description": "Rupees as plain text, e.g. 25000 or 25,000.50",
+      "maxLength": 20,
+      "type": "string"
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "date": {
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "title": "Date",
+      "type": "string"
+     },
+     "amount_rupees": {
+      "$ref": "#/$defs/RupeesArg"
+     },
+     "kind": {
+      "default": "advance",
+      "enum": [
+       "advance",
+       "self_assessment"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     },
+     "bsr": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{7}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "7-digit BSR code on the challan receipt",
+      "title": "Bsr"
+     },
+     "challan_serial": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{1,5}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Challan serial number on the receipt",
+      "title": "Challan Serial"
+     }
+    },
+    "required": [
+     "date",
+     "amount_rupees"
+    ],
+    "title": "remove_payment_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": true,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "confirm_no_payments",
+   "title": "Note that no tax has been paid",
+   "description": "Records that the user has paid no advance tax or self-assessment tax so far this year, so the agent does not ask again. Use it only when the user says so. Refuses if payments are already recorded.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "title": "confirm_no_payments_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "set_other_income",
+   "title": "Save other income, TDS or carried-forward losses",
+   "description": "Saves one figure the user gives for income other than their broker statements: salary, salary_tds (TDS on salary), interest, rent, dividends, other_tds (TDS on everything else), or a capital loss carried forward from earlier years (stcl_brought_forward, ltcl_brought_forward). Salary, interest, rent and dividends are the amounts for the whole tax year; TDS is what has been deducted so far. Leave amount_rupees out when the user says there is none. basis 'actual' means the figure comes from a document the user read it from (Form 16, a bank certificate). basis 'forecast' is the user's own estimate: it counts only after the user agrees to the figure, so show it, ask, and then pass approved true. Never invent a figure or work one out from another.",
+   "inputSchema": {
+    "$defs": {
+     "IncomeItem": {
+      "enum": [
+       "salary",
+       "salary_tds",
+       "interest",
+       "rent",
+       "dividends",
+       "other_tds"
+      ],
+      "type": "string"
+     },
+     "IncomeTopic": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/IncomeItem"
+       },
+       {
+        "enum": [
+         "stcl_brought_forward",
+         "ltcl_brought_forward"
+        ],
+        "type": "string"
+       }
+      ]
+     },
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "item": {
+      "$ref": "#/$defs/IncomeTopic"
+     },
+     "amount_rupees": {
+      "anyOf": [
+       {
+        "maxLength": 20,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Rupees; omit when there is none",
+      "title": "Amount Rupees"
+     },
+     "basis": {
+      "default": "forecast",
+      "enum": [
+       "actual",
+       "forecast"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Plain words: where the figure comes from, e.g. Form 16 or user estimate",
+      "title": "Source"
+     },
+     "approved": {
+      "default": false,
+      "description": "The user agreed to use this forecast figure",
+      "title": "Approved",
+      "type": "boolean"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "required": [
+     "item"
+    ],
+    "title": "set_other_income_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "setup_vault",
+   "title": "Set up the person for this tax run",
+   "description": "Creates the person in the user's saved data on this Mac from the PAN the user gives, so the run can begin before any statement is imported. Only the masked form and a hash are kept; the PAN is never stored or returned. Use it when get_status says nobody is set up and the user has given their PAN. Never guess or reuse a PAN, and never repeat it back.",
+   "inputSchema": {
+    "properties": {
+     "pan": {
+      "description": "The user's PAN, as they typed it",
+      "maxLength": 10,
+      "title": "Pan",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pan"
+    ],
+    "title": "setup_vault_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "set_profile",
+   "title": "Save the person's regime, age and business-income answers",
+   "description": "Saves yes/no answers the user gave about themselves for the tax year: regime_confirmed (the user confirmed the new tax regime applies to them), resident_senior (a resident aged 60 or more), has_business_income (business or professional income, including futures and options), and official_records_consent (they agreed to, or declined, the AIS and Form 26AS being read). Pass only the answers the user actually gave; those left out keep their earlier value. Never assume an answer.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "regime_confirmed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Regime Confirmed"
+     },
+     "resident_senior": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resident Senior"
+     },
+     "has_business_income": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Has Business Income"
+     },
+     "official_records_consent": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Official Records Consent"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "title": "set_profile_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "confirm_zero_cost",
+   "title": "Confirm zero-cost lots are bonus shares",
+   "description": "Records that the user says the zero-cost lots of one symbol are bonus shares, so a nil cost is correct for them. Ask first: a zero cost can also mean the broker is missing the cost. Use the symbols listed under questions.zeroCost by compute_installment. Applies to every zero-cost lot of that symbol in the imported statements.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "symbol": {
+      "description": "The symbol exactly as listed in the question",
+      "maxLength": 60,
+      "title": "Symbol",
+      "type": "string"
+     },
+     "broker": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Limit to one broker's statement",
+      "title": "Broker"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "required": [
+     "symbol"
+    ],
+    "title": "confirm_zero_cost_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "add_manual_sale",
+   "title": "Enter a foreign share sale by hand",
+   "description": "Saves a sale of foreign shares (US dollars) that the user types in, taken as given: no statement or file is read, nothing is sent to Claude, and nothing is checked against a document. Use it when there is no statement that parses, the statement prints the sale with no cost (Morgan Stanley StockPlan Connect), or the user does not want a file read. Ask for the symbol, quantity, sale date, the sale price per share or the total proceeds, and the cost per share or total cost, all in US dollars; never multiply them yourself, the tool does. Also ask when it was bought: the date (acquired_on), the month (acquired_month), or, if the user only knows it was held more than 24 months, a date it was bought before (long_term_before). The tool converts each side to rupees at the SBI rate for the month before its own date, saves the lot, and returns the figures it used and the assumptions (`assumptions`): say each one to the user in plain words. The estimate's notes name every sale entered this way. Entering the same sale twice changes nothing; remove_manual_sale takes one out by its saleNumber.",
+   "inputSchema": {
+    "properties": {
+     "symbol": {
+      "description": "The share or ETF, e.g. GOOGL",
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Symbol",
+      "type": "string"
+     },
+     "quantity": {
+      "description": "Shares sold, e.g. 517.948",
+      "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+      "title": "Quantity",
+      "type": "string"
+     },
+     "sale_date": {
+      "description": "The day it was sold, YYYY-MM-DD",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "title": "Sale Date",
+      "type": "string"
+     },
+     "sale_price_usd": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Sale price per share in US dollars (give this or sale_proceeds_usd)",
+      "title": "Sale Price Usd"
+     },
+     "sale_proceeds_usd": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Total sale proceeds in US dollars (give this or sale_price_usd)",
+      "title": "Sale Proceeds Usd"
+     },
+     "cost_per_share_usd": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Average cost per share in US dollars, as the user says (give this or cost_total_usd)",
+      "title": "Cost Per Share Usd"
+     },
+     "cost_total_usd": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Total cost in US dollars (give this or cost_per_share_usd)",
+      "title": "Cost Total Usd"
+     },
+     "acquired_on": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The purchase or vest date, YYYY-MM-DD, if the user knows it",
+      "title": "Acquired On"
+     },
+     "acquired_month": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The purchase or vest month, YYYY-MM, if only the month is known",
+      "title": "Acquired Month"
+     },
+     "is_separate_sale": {
+      "default": false,
+      "description": "True only when the user confirmed this is a second, separate sale with the same figures as one already entered",
+      "title": "Is Separate Sale",
+      "type": "boolean"
+     },
+     "long_term_before": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only when the user knows no more than that the shares were held over 24 months and bought before this date",
+      "title": "Long Term Before"
+     },
+     "sale_expenses_usd": {
+      "default": "0",
+      "description": "Brokerage and fees on the sale in US dollars, if any",
+      "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+      "title": "Sale Expenses Usd",
+      "type": "string"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up.",
+      "title": "Person"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2026-27. Defaults to this year.",
+      "title": "Tax Year"
+     }
+    },
+    "required": [
+     "symbol",
+     "quantity",
+     "sale_date"
+    ],
+    "title": "add_manual_sale_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "remove_manual_sale",
+   "title": "Remove a sale entered by hand",
+   "description": "Takes out a sale saved with add_manual_sale, by the saleNumber it returned, so a wrong entry can be corrected: remove it, then enter it again.",
+   "inputSchema": {
+    "properties": {
+     "sale_number": {
+      "description": "The saleNumber add_manual_sale returned",
+      "minimum": 1,
+      "title": "Sale Number",
+      "type": "integer"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up.",
+      "title": "Person"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2026-27. Defaults to this year.",
+      "title": "Tax Year"
+     }
+    },
+    "required": [
+     "sale_number"
+    ],
+    "title": "remove_manual_sale_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "set_broker_none",
+   "title": "Note that a broker has nothing to import",
+   "description": "Records that the user says a broker has no statement to import for the tax year (no sales, or no account), so the run can go on without it. Use the broker's short name such as zerodha or groww-stocks. Pass none false to take it back. Refuses if that broker's statement is imported.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "broker": {
+      "maxLength": 40,
+      "title": "Broker",
+      "type": "string"
+     },
+     "none": {
+      "default": true,
+      "title": "None",
+      "type": "boolean"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "required": [
+     "broker"
+    ],
+    "title": "set_broker_none_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "skip_stage",
+   "title": "Note that the user declined a step",
+   "description": "Records that the user chose not to answer one stage of the run (profile, funds, estimate, payments, other_income, official_records, review, or epay), so get_status moves on. Skipping an input keeps the result an estimate; skipping funds leaves the mutual funds and ETFs from Otto out; skipping epay only declines filling the challan and leaves the figure unchanged. For statements: when a statement is already imported it declines the refresh for today; with none, it leaves stock sales out (the result is an estimate) until undone. Use it only when the user says so, never to save time; estimate is skipped only when compute_installment refuses it. Pass undo true to take it back.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "SkipTarget": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SkippableStage"
+       },
+       {
+        "const": "statements",
+        "type": "string"
+       }
+      ]
+     },
+     "SkippableStage": {
+      "enum": [
+       "profile",
+       "funds",
+       "estimate",
+       "payments",
+       "other_income",
+       "official_records",
+       "review",
+       "epay"
+      ],
+      "type": "string"
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "stage": {
+      "$ref": "#/$defs/SkipTarget"
+     },
+     "undo": {
+      "default": false,
+      "title": "Undo",
+      "type": "boolean"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "required": [
+     "stage"
+    ],
+    "title": "skip_stage_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "report_step",
+   "title": "Note what happened after a report",
+   "description": "After compute_installment: step presented records that the user has been shown the report; payment_later records that they chose to pay later; estimate_declined records that they chose not to pay an estimate (or to leave it for now), which ends the run for that figure. Call presented once you have told them the result, not before.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "ReportDateArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The report's date. Defaults to today."
+     },
+     "ReportStep": {
+      "enum": [
+       "presented",
+       "payment_later",
+       "estimate_declined"
+      ],
+      "type": "string"
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "step": {
+      "$ref": "#/$defs/ReportStep"
+     },
+     "as_of": {
+      "$ref": "#/$defs/ReportDateArg",
+      "default": null
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "required": [
+     "step"
+    ],
+    "title": "report_step_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "render_outputs",
+   "title": "Write the summary, challan sheet and working",
+   "description": "Writes files from the report compute_installment saved: summary and challan (as HTML, and as PDF with summary_pdf and challan_pdf), and csv. The challan has the Challan 280 details to enter at e-Pay Tax and marks the amount as an estimate, with what it is missing, when the report is one; the csv has every figure with its rule. They are saved in the user's AdvanceTax/Reports folder on this Mac and returned by path. Nothing is paid or opened. Call compute_installment first.",
+   "inputSchema": {
+    "$defs": {
+     "OutputFormat": {
+      "enum": [
+       "summary",
+       "challan",
+       "csv",
+       "summary_pdf",
+       "challan_pdf"
+      ],
+      "type": "string"
+     },
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "ReportDateArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The report's date. Defaults to today."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "formats": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/OutputFormat"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Which files; all three if omitted",
+      "title": "Formats"
+     },
+     "as_of": {
+      "$ref": "#/$defs/ReportDateArg",
+      "default": null
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "title": "render_outputs_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "explain_line",
+   "title": "Explain one figure in the report",
+   "description": "Explains one line of the saved report: the rule applied, the lines it is made from, and how many statement rows are behind it. Leave line_id out to list every line of the report (id, label, amount) except single trades: take ids from that list, never from reading working.csv, which names funds and gives sale and cost. Repeat what it says; do not reconstruct the working. A line that is one trade, and the rows behind any line, are shown only if detail is true, and only after the user asks to see their trades.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "ReportDateArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The report's date. Defaults to today."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "line_id": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "A line id from the list; omit to get the list",
+      "title": "Line Id"
+     },
+     "detail": {
+      "default": false,
+      "title": "Detail",
+      "type": "boolean"
+     },
+     "as_of": {
+      "$ref": "#/$defs/ReportDateArg",
+      "default": null
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "title": "explain_line_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "compute_installment",
+   "title": "Work out the advance tax due",
+   "description": "Works out the advance tax for the next installment from everything saved on this Mac: imported statements, payments, other income and the user's confirmations. This is the only source of a tax figure: read the amounts back exactly and do no arithmetic. If status is provisional, say so first, give the reasons in plain words, call the figure an estimate to verify, and do not tell the user to pay it. questions lists what would make it final. mode conservative pays the full tax on gains realised so far; minimum pays the statutory cumulative share; both amounts are in dueNowByMode. Saves the full report with its trace lines on this Mac. Returns aggregates only.",
+   "inputSchema": {
+    "$defs": {
+     "Mode": {
+      "enum": [
+       "conservative",
+       "minimum"
+      ],
+      "type": "string"
+     },
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "as_of": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Date to compute for, YYYY-MM-DD. Defaults to today.",
+      "title": "As Of"
+     },
+     "mode": {
+      "$ref": "#/$defs/Mode",
+      "default": "conservative"
+     },
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "title": "compute_installment_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "ingest_tax_document",
+   "title": "Import Form 26AS or the AIS",
+   "description": "Imports Form 26AS (Annual Tax Statement) or the AIS (Annual Information Statement) PDF from the Income Tax portal into the user's saved data on this Mac, and checks every row against the document's own totals. Only the figures are kept, not the PDF. The AIS is password protected: if the result is password_needed, ask the user to type the password (their PAN in lower case followed by date of birth as ddmmyyyy) and call again with it. Never guess a password and never repeat it back. Returns counts, totals, payer tags (PAYER-01, not names) and a masked PAN only. The file is read by Wealth Beacon, which does not keep it; the password goes with it for that one read.",
+   "inputSchema": {
+    "properties": {
+     "path": {
+      "description": "Absolute path to the .pdf file, e.g. /Users/me/Downloads/....pdf",
+      "title": "Path",
+      "type": "string"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The PDF password, only after a password_needed result",
+      "title": "Password"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "ingest_tax_document_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "review_official_records",
+   "title": "Review what the tax department has on record",
+   "description": "Compares the imported Form 26AS and AIS for a tax year with what the user has told us, and returns proposals: TDS already deducted, advance tax or self-assessment tax already paid (with the exact set_other_income or record_payment call for each), plus income reported so far as evidence. Nothing is saved by this tool. Show each proposal to the user, and make the call only for the ones they approve. Read-only.",
+   "inputSchema": {
+    "$defs": {
+     "PersonArg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up."
+     },
+     "YearArg": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Tax year such as 2026-27. Defaults to this year."
+     }
+    },
+    "properties": {
+     "person": {
+      "$ref": "#/$defs/PersonArg",
+      "default": null
+     },
+     "tax_year": {
+      "$ref": "#/$defs/YearArg",
+      "default": null
+     }
+    },
+    "title": "review_official_records_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "explore_start",
+   "title": "Start exploring a site with no recipe",
+   "description": "Use when get_recipe says there is no recipe for the site, or (with repair true) when a step of a shipped recipe is broken: the row, page or year it names is gone, or no file appeared. Never to get around a check_click refusal. Opens an exploration session limited to ONE primary domain the user named, plus any companion_domains when official instructions name another *.gov.in host the user confirmed — never from search results alone. Returns the exploration id (explorationId), the budget (clicks, pages, seconds), allowed domains, and any recipe learned earlier, which you should replay before exploring. Nothing is opened or clicked by this call.",
+   "inputSchema": {
+    "properties": {
+     "site_name": {
+      "description": "The site or broker, e.g. Upstox",
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Site Name",
+      "type": "string"
+     },
+     "domain": {
+      "description": "Its domain only, e.g. upstox.com",
+      "maxLength": 100,
+      "title": "Domain",
+      "type": "string"
+     },
+     "document": {
+      "description": "Document type, e.g. tax P&L report",
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Document",
+      "type": "string"
+     },
+     "user_confirmed_site": {
+      "default": false,
+      "description": "True only when the user named or confirmed this site in chat",
+      "title": "User Confirmed Site",
+      "type": "boolean"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tax Year"
+     },
+     "companion_domains": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Other official Indian government hosts (*.gov.in and similar) the user confirmed for this route. Only with a primary *.gov.in site; never from search alone.",
+      "title": "Companion Domains"
+     },
+     "repair": {
+      "default": false,
+      "description": "True only to fix a shipped recipe's broken step; then document is the report id",
+      "title": "Repair",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "site_name",
+     "domain",
+     "document"
+    ],
+    "title": "explore_start_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "explore_check",
+   "title": "Check a browser action while exploring",
+   "description": "Call before every page you open and every element you click on a site with no recipe. Returns allowed true or false with a reason; a refusal covers only that attempt: you may try another safe route or name for the control, checked again, up to five attempts per step. Refuses other domains, opening login URLs directly, query strings, orders, payments, account and profile labels, and form inputs. Hash routes (#/…) in the address are allowed for single-page apps; no ? in the address. Login, Proceed, Services, AIS, TIS and similar navigation clicks are allowed; password and OTP fields are not. Download-looking opens and clicks are refused until the user said yes in chat — then call again with user_confirmed_download true. Read-only.",
+   "inputSchema": {
+    "properties": {
+     "exploration_id": {
+      "description": "From explore_start (its explorationId). If you leave it out, the most recent exploration is used.",
+      "pattern": "^[0-9a-f]{8}$",
+      "title": "Exploration Id",
+      "type": "string"
+     },
+     "action": {
+      "description": "open a page, or click an element",
+      "enum": [
+       "open",
+       "click"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "url": {
+      "description": "Address to open, or the page the click is on",
+      "maxLength": 2048,
+      "title": "Url",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The clicked element's visible label",
+      "title": "Label"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The clicked element's role",
+      "title": "Role"
+     },
+     "user_confirmed_download": {
+      "default": false,
+      "description": "True only after the user said yes in chat to this specific download click",
+      "title": "User Confirmed Download",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "action",
+     "url"
+    ],
+    "title": "explore_check_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "explore_find_download",
+   "title": "Find a document downloaded while exploring",
+   "description": "After a confirmed download click, waits for a new spreadsheet, CSV or PDF in the AdvanceTax folder or Downloads and returns its path; pass an .xlsx to ingest_statement next. Never reads the file. Call right after the click, and also after the user downloads by hand following your guidance.",
+   "inputSchema": {
+    "properties": {
+     "exploration_id": {
+      "description": "From explore_start (its explorationId). If you leave it out, the most recent exploration is used.",
+      "pattern": "^[0-9a-f]{8}$",
+      "title": "Exploration Id",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "default": 30,
+      "description": "How long to wait for the file",
+      "maximum": 60,
+      "minimum": 0,
+      "title": "Wait Seconds",
+      "type": "integer"
+     },
+     "max_age_seconds": {
+      "default": 60,
+      "description": "Ignore files older than this; call right after the click",
+      "maximum": 900,
+      "minimum": 10,
+      "title": "Max Age Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "title": "explore_find_download_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "save_learned_recipe",
+   "title": "Save the path that worked",
+   "description": "After a download arrived, saves the shortest sequence of opens and clicks that led to it as a recipe on the user's Mac, for next time. Give the steps exactly as explore_check allowed them, leaving out dead ends. Steps never checked in this session are refused. The status is set by the server: downloaded, or validated once ingest_statement accepted the file. Tell the user it was saved.",
+   "inputSchema": {
+    "$defs": {
+     "LearnedStep": {
+      "additionalProperties": false,
+      "description": "One approved browser action on a site the explorer worked out for itself.",
+      "properties": {
+       "action": {
+        "enum": [
+         "open",
+         "click"
+        ],
+        "title": "Action",
+        "type": "string"
+       },
+       "url": {
+        "pattern": "^https://[^\\s?#]+(?:#[^\\s?]*)?$",
+        "title": "Url",
+        "type": "string"
+       },
+       "label": {
+        "anyOf": [
+         {
+          "maxLength": 80,
+          "pattern": "^[\\w &.,()/+'\\-]+$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Label"
+       },
+       "role": {
+        "anyOf": [
+         {
+          "maxLength": 50,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Role"
+       }
+      },
+      "required": [
+       "action",
+       "url",
+       "label",
+       "role"
+      ],
+      "title": "LearnedStep",
+      "type": "object"
+     }
+    },
+    "properties": {
+     "exploration_id": {
+      "description": "From explore_start (its explorationId). If you leave it out, the most recent exploration is used.",
+      "pattern": "^[0-9a-f]{8}$",
+      "title": "Exploration Id",
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/$defs/LearnedStep"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+     }
+    },
+    "required": [
+     "steps"
+    ],
+    "title": "save_learned_recipe_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "confirm_protected_document",
+   "title": "Confirm unlock of a password-protected download",
+   "description": "Call after explore_find_download or find_download when likely_password_protected is true (typical for AIS/TIS PDF or JSON). First call with user_confirmed_unlock false: returns the usual password format hint so you can ask the user. Call again with user_confirmed_unlock true only after they clearly agree that you may unlock and process the file. Never guess or construct passwords from PAN or date of birth without that yes. This tool does not unlock the file; it records that you asked.",
+   "inputSchema": {
+    "properties": {
+     "path": {
+      "description": "Absolute path to the downloaded file",
+      "title": "Path",
+      "type": "string"
+     },
+     "user_confirmed_unlock": {
+      "default": false,
+      "description": "True only after the user said yes to unlocking and processing this file",
+      "title": "User Confirmed Unlock",
+      "type": "boolean"
+     },
+     "document": {
+      "anyOf": [
+       {
+        "maxLength": 60,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Document slug from explore_start, e.g. ais or tis",
+      "title": "Document"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "confirm_protected_document_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "read_unparsed_document",
+   "title": "Read a document no parser supports",
+   "description": "For a document no tested parser supports (a PDF with text, a CSV or an Excel file from a broker such as Morgan Stanley, IBKR, Angel One or Upstox) after ingest_statement refused it with unsupported_report, format_changed or invalid (not wrong_report: that one names the report to download): returns its rows, masked and in pages (a PDF is one sheet per page, one row per line), so you can read it yourself. This SENDS THE DOCUMENT'S CONTENTS, which include trades, to the model. Unless model_read_consent is all_documents, first ask the user, say what will be sent and why, offer 'this file only', 'all documents' or 'no', and call with user_confirmed_share true only after a clear yes. Then pass what you read to ingest_extracted_statement.",
+   "inputSchema": {
+    "properties": {
+     "path": {
+      "description": "Absolute path to the file ingest_statement refused (.pdf, .csv, .xls or .xlsx)",
+      "title": "Path",
+      "type": "string"
+     },
+     "user_confirmed_share": {
+      "default": false,
+      "description": "True only after the user said yes in chat to sending this file's contents (this file)",
+      "title": "User Confirmed Share",
+      "type": "boolean"
+     },
+     "sheet": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Sheet name; the first by default",
+      "title": "Sheet"
+     },
+     "from_row": {
+      "default": 1,
+      "description": "First row to return; use nextRow from the last page",
+      "minimum": 1,
+      "title": "From Row",
+      "type": "integer"
+     },
+     "max_rows": {
+      "default": 100,
+      "maximum": 200,
+      "minimum": 1,
+      "title": "Max Rows",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "read_unparsed_document_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "model_read_consent",
+   "title": "Standing choice: may the model read unsupported documents",
+   "description": "Reports, or changes, the user's standing choice about read_unparsed_document. ask_each_time (the default): ask before every file. all_documents: the user has said once that any document no parser supports may be read by the model, so ask no more (the import itself is still confirmed each time). Call with no mode to read the current choice. Set all_documents only after the user chose 'all documents' in chat, with user_confirmed true. Set ask_each_time whenever the user wants to take that back; it needs no confirmation.",
+   "inputSchema": {
+    "$defs": {
+     "Consent": {
+      "enum": [
+       "ask_each_time",
+       "all_documents"
+      ],
+      "type": "string"
+     }
+    },
+    "properties": {
+     "mode": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Consent"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The new choice; leave out to just read it"
+     },
+     "user_confirmed": {
+      "default": false,
+      "description": "True only after the user chose all documents",
+      "title": "User Confirmed",
+      "type": "boolean"
+     }
+    },
+    "title": "model_read_consent_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "ingest_extracted_statement",
+   "title": "Import figures the model read from a document",
+   "description": "Imports the sold lots you transcribed from a document with read_unparsed_document, so a broker with no parser (foreign or Indian) never blocks the run. Take every value as printed in the row; never compute or convert anything. For shares priced in US dollars give currency USD and the dollar amounts: the server converts each side to rupees at the SBI TT buying rate for the month before that side's date. If the document prints no purchase date or cost (a Morgan Stanley sale line), ask the user for them and give cost_source user. Each lot is looked up in its source row and what is not found is returned in `verification`, for the user to check; it does not refuse the import. Give the totals the document prints, if any. Leave out mutual funds and ETFs (they come from Otto). No PAN is needed once someone is set up; otherwise ask the user for it. Stored as model-read: the figure carries a note, and a parser request is queued. Ask the user to confirm the import first and set user_confirmed_import true only after a clear yes.",
+   "inputSchema": {
+    "$defs": {
+     "ExtractedLot": {
+      "additionalProperties": false,
+      "description": "One sold lot as the model read it from a row of the document, with where it read it.",
+      "properties": {
+       "sheet": {
+        "description": "The sheet name, or `page N` for a PDF",
+        "maxLength": 100,
+        "title": "Sheet",
+        "type": "string"
+       },
+       "row": {
+        "description": "The row number the read_unparsed_document tool showed",
+        "exclusiveMinimum": 0,
+        "title": "Row",
+        "type": "integer"
+       },
+       "symbol": {
+        "maxLength": 100,
+        "minLength": 1,
+        "title": "Symbol",
+        "type": "string"
+       },
+       "isin": {
+        "anyOf": [
+         {
+          "pattern": "^[A-Z]{2}[A-Z0-9]{9}[0-9]$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Isin"
+       },
+       "section": {
+        "$ref": "#/$defs/LotSection",
+        "default": "equity_short_term"
+       },
+       "entry_date": {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "title": "Entry Date",
+        "type": "string"
+       },
+       "exit_date": {
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "title": "Exit Date",
+        "type": "string"
+       },
+       "quantity": {
+        "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+        "title": "Quantity",
+        "type": "string"
+       },
+       "buy_value": {
+        "description": "The amount as printed, no commas or symbols",
+        "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+        "title": "Buy Value",
+        "type": "string"
+       },
+       "sell_value": {
+        "description": "The amount as printed, no commas or symbols",
+        "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+        "title": "Sell Value",
+        "type": "string"
+       },
+       "charges": {
+        "default": "0",
+        "description": "The amount as printed, no commas or symbols",
+        "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+        "title": "Charges",
+        "type": "string"
+       },
+       "stt": {
+        "default": "0",
+        "description": "The amount as printed, no commas or symbols",
+        "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+        "title": "Stt",
+        "type": "string"
+       },
+       "currency": {
+        "default": "INR",
+        "enum": [
+         "INR",
+         "USD"
+        ],
+        "title": "Currency",
+        "type": "string"
+       },
+       "cost_source": {
+        "default": "document",
+        "enum": [
+         "document",
+         "user"
+        ],
+        "title": "Cost Source",
+        "type": "string"
+       }
+      },
+      "required": [
+       "sheet",
+       "row",
+       "symbol",
+       "entry_date",
+       "exit_date",
+       "quantity",
+       "buy_value",
+       "sell_value"
+      ],
+      "title": "ExtractedLot",
+      "type": "object"
+     },
+     "LotSection": {
+      "description": "Where a sold lot sits for tax purposes, as the source statement labels it. The engine re-checks this.",
+      "enum": [
+       "equity_intraday",
+       "equity_short_term",
+       "equity_long_term",
+       "equity_buyback",
+       "mutual_funds",
+       "us_stocks"
+      ],
+      "title": "LotSection",
+      "type": "string"
+     },
+     "StatedTotals": {
+      "additionalProperties": false,
+      "description": "Totals the document itself prints, in the document's currency. Optional: when given they are compared and the\nresult reported, never refused.",
+      "properties": {
+       "buy_value": {
+        "anyOf": [
+         {
+          "description": "The amount as printed, no commas or symbols",
+          "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Buy Value"
+       },
+       "sell_value": {
+        "anyOf": [
+         {
+          "description": "The amount as printed, no commas or symbols",
+          "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Sell Value"
+       },
+       "profit": {
+        "anyOf": [
+         {
+          "description": "The amount as printed, no commas or symbols",
+          "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Profit"
+       }
+      },
+      "title": "StatedTotals",
+      "type": "object"
+     }
+    },
+    "properties": {
+     "path": {
+      "description": "Absolute path to the same file",
+      "title": "Path",
+      "type": "string"
+     },
+     "user_confirmed_import": {
+      "title": "User Confirmed Import",
+      "type": "boolean",
+      "description": "True only after the user said yes in chat"
+     },
+     "broker_name": {
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Broker Name",
+      "type": "string",
+      "description": "The broker, e.g. Upstox"
+     },
+     "report_name": {
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Report Name",
+      "type": "string",
+      "description": "The report, e.g. Tax P&L"
+     },
+     "period_start": {
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "title": "Period Start",
+      "type": "string"
+     },
+     "period_end": {
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "title": "Period End",
+      "type": "string"
+     },
+     "lots": {
+      "items": {
+       "$ref": "#/$defs/ExtractedLot"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Lots",
+      "type": "array"
+     },
+     "stated_totals": {
+      "$ref": "#/$defs/StatedTotals",
+      "default": {
+       "buy_value": null,
+       "sell_value": null,
+       "profit": null
+      }
+     },
+     "pan": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only when no one is set up yet; otherwise the person already set up is used",
+      "title": "Pan"
+     }
+    },
+    "required": [
+     "path",
+     "user_confirmed_import",
+     "broker_name",
+     "report_name",
+     "period_start",
+     "period_end",
+     "lots"
+    ],
+    "title": "ingest_extracted_statement_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "get_guide",
+   "title": "Read a guide",
+   "description": "Returns one of the detailed guides the playbook and each stage's instructions point to (the topic is named there, for example epay or statements-explore). Read-only.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "topic": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "maxLength": 60,
+      "description": "The guide's topic, e.g. epay"
+     }
+    },
+    "required": [
+     "topic"
+    ]
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "list_statement_files",
+   "title": "List statement files the user put in place",
+   "description": "Lists the newest statement-like files (xlsx, csv, pdf) in the user's AdvanceTax folder and, unless the user turned it off, Downloads: names, sizes and full paths only, never contents. Use it when the user says they dropped a file in, then pass the path to ingest_statement or ingest_tax_document. If the user would rather not share Downloads, they can move files into the AdvanceTax folder.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "within_minutes": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "description": "Only files changed this recently. Default: a day."
+     },
+     "limit": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "annotations": {
+    "read_only_hint": true,
+    "open_world_hint": false
+   }
+  }
+ ]
+}

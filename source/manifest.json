@@ -1,0 +1,214 @@
+{
+  "manifest_version": "0.3",
+  "name": "wb-advance-tax",
+  "display_name": "Wealth Beacon Advance Tax",
+  "version": "0.1.2",
+  "description": "Work out your advance tax from your broker statements. Statements are read by Wealth Beacon and not kept there; your saved answers stay on this Mac.",
+  "author": {
+    "name": "Wealth Beacon"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
+      "env": {
+        "WB_BASE_URL": "${user_config.base_url}",
+        "WB_USE_DOWNLOADS": "${user_config.use_downloads}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "sign_in",
+      "description": "Sign in to Wealth Beacon with your phone OTP"
+    },
+    {
+      "name": "whoami",
+      "description": "Check whether you are signed in"
+    },
+    {
+      "name": "sign_out",
+      "description": "Sign out this Mac"
+    },
+    {
+      "name": "diagnostics",
+      "description": "Show what the extension runs on"
+    },
+    {
+      "name": "wipe_vault",
+      "description": "Delete everything saved on this Mac"
+    },
+    {
+      "name": "get_status",
+      "description": "Shows the current tax year, the next advance tax due date, whether the user's saved data on this Mac is set up, and which people, tax years and broker statements it holds."
+    },
+    {
+      "name": "ingest_statement",
+      "description": "Imports a Zerodha Tax P&L, a Groww stocks capital gains report or a Groww F&O or Commodities tax report (.xlsx) into the user's saved data on this Mac (the file is read by Wealth Bea"
+    },
+    {
+      "name": "get_fund_lots",
+      "description": "Fetches the user's mutual fund and ETF sales for the tax year from their imported Otto data and saves them in the user's saved data on this Mac, with the tax rule for each sale."
+    },
+    {
+      "name": "get_recipe",
+      "description": "Returns the browser recipe for a broker (for example groww): the pages the agent may open, the report rows, the financial-year dropdown and the file names to expect."
+    },
+    {
+      "name": "check_click",
+      "description": "Call this before every page the agent opens and every element it clicks while fetching a statement."
+    },
+    {
+      "name": "find_download",
+      "description": "After the Download click, waits for the report's file to appear in the AdvanceTax folder or Downloads and finish writing, then returns its path for ingest_statement."
+    },
+    {
+      "name": "get_portal_recipe",
+      "description": "Returns the browser recipe for the Income Tax portal (site incometax): the AIS, Form 26AS, or the e-Pay challan fill (document epay)."
+    },
+    {
+      "name": "check_portal_step",
+      "description": "Call before every page you open, every click, every dropdown choice and every field you type, for the AIS, Form 26AS, or the e-Pay fill (document epay)."
+    },
+    {
+      "name": "find_portal_download",
+      "description": "After the last click of a portal recipe, waits for the PDF to appear in the AdvanceTax folder or Downloads and finish writing, then returns its path for ingest_tax_document."
+    },
+    {
+      "name": "record_payment",
+      "description": "Saves one advance tax or self-assessment payment the user says they have already made (Challan 280), so the calculation counts it."
+    },
+    {
+      "name": "remove_payment",
+      "description": "Deletes a payment that was recorded by mistake."
+    },
+    {
+      "name": "confirm_no_payments",
+      "description": "Records that the user has paid no advance tax or self-assessment tax so far this year, so the agent does not ask again."
+    },
+    {
+      "name": "set_other_income",
+      "description": "Saves one figure the user gives for income other than their broker statements: salary, salary_tds (TDS on salary), interest, rent, dividends, other_tds (TDS on everything else), or a capital loss carr"
+    },
+    {
+      "name": "setup_vault",
+      "description": "Creates the person in the user's saved data on this Mac from the PAN the user gives, so the run can begin before any statement is imported."
+    },
+    {
+      "name": "set_profile",
+      "description": "Saves yes/no answers the user gave about themselves for the tax year: regime_confirmed (the user confirmed the new tax regime applies to them), resident_senior (a resident aged 60 or more), has_busine"
+    },
+    {
+      "name": "confirm_zero_cost",
+      "description": "Records that the user says the zero-cost lots of one symbol are bonus shares, so a nil cost is correct for them."
+    },
+    {
+      "name": "add_manual_sale",
+      "description": "Saves a foreign share sale the user types in (US dollars), taken as given: no file is read and nothing is sent to Claude. The tool does the arithmetic and the rupee conversion, and the estimate's notes name it as entered by the user."
+    },
+    {
+      "name": "remove_manual_sale",
+      "description": "Takes out a sale entered with add_manual_sale, by its sale number, so a wrong entry can be corrected."
+    },
+    {
+      "name": "set_broker_none",
+      "description": "Records that the user says a broker has no statement to import for the tax year (no sales, or no account), so the run can go on without it."
+    },
+    {
+      "name": "skip_stage",
+      "description": "Records that the user chose not to answer one stage of the run (profile, estimate, payments, other_income, official_records, review, or epay), so get_status moves on."
+    },
+    {
+      "name": "report_step",
+      "description": "After compute_installment: step presented records that the user has been shown the report; payment_later records that they chose to pay later."
+    },
+    {
+      "name": "render_outputs",
+      "description": "Writes files from the report compute_installment saved: summary and challan (as HTML, and as PDF with summary_pdf and challan_pdf), and csv."
+    },
+    {
+      "name": "explain_line",
+      "description": "Explains one line of the saved report: the rule applied, the lines it is made from, and how many statement rows are behind it."
+    },
+    {
+      "name": "compute_installment",
+      "description": "Works out the advance tax for the next installment from everything saved on this Mac: imported statements, payments, other income and the user's confirmations."
+    },
+    {
+      "name": "ingest_tax_document",
+      "description": "Imports Form 26AS (Annual Tax Statement) or the AIS (Annual Information Statement) PDF from the Income Tax portal into the user's saved data on this Mac, and checks every row against the document's ow"
+    },
+    {
+      "name": "review_official_records",
+      "description": "Compares the imported Form 26AS and AIS for a tax year with what the user has told us, and returns proposals: TDS already deducted, advance tax or self-assessment tax already paid (with the exact set_"
+    },
+    {
+      "name": "explore_start",
+      "description": "Use when get_recipe says there is no recipe for the site, or (with repair true) when a step of a shipped recipe is broken: the row, page or year it names is gone, or no file appeared."
+    },
+    {
+      "name": "explore_check",
+      "description": "Call before every page you open and every element you click on a site with no recipe."
+    },
+    {
+      "name": "explore_find_download",
+      "description": "After a confirmed download click, waits for a new spreadsheet, CSV or PDF in the AdvanceTax folder or Downloads and returns its path; pass an .xlsx to ingest_statement next."
+    },
+    {
+      "name": "save_learned_recipe",
+      "description": "After a download arrived, saves the shortest sequence of opens and clicks that led to it as a recipe on the user's Mac, for next time."
+    },
+    {
+      "name": "confirm_protected_document",
+      "description": "Call after explore_find_download or find_download when likely_password_protected is true (typical for AIS/TIS PDF or JSON)."
+    },
+    {
+      "name": "read_unparsed_document",
+      "description": "Last resort for an .xlsx that ingest_statement refused (wrong_report, format_changed or invalid): returns its rows, masked and in pages, so you can read it yourself."
+    },
+    {
+      "name": "model_read_consent",
+      "description": "Reports, or changes, the user's standing choice about read_unparsed_document."
+    },
+    {
+      "name": "ingest_extracted_statement",
+      "description": "Imports lots you transcribed from a document with read_unparsed_document."
+    },
+    {
+      "name": "get_guide",
+      "description": "Returns one of the detailed guides the playbook and each stage's instructions point to (the topic is named there, for example epay or statements-explore)."
+    },
+    {
+      "name": "list_statement_files",
+      "description": "Lists the newest statement-like files (xlsx, csv, pdf) in the user's AdvanceTax folder and, unless the user turned it off, Downloads: names, sizes and full paths only, never contents."
+    }
+  ],
+  "user_config": {
+    "base_url": {
+      "type": "string",
+      "title": "Wealth Beacon API URL",
+      "description": "Leave as is. Only change it to test against a development server.",
+      "default": "https://prod.wealthbeacon.ai",
+      "required": false
+    },
+    "use_downloads": {
+      "type": "boolean",
+      "title": "Also look in Downloads",
+      "description": "On: the agent can read statement files in your Downloads folder. Off: it reads only the AdvanceTax folder in your home folder, so you choose each file by moving it there.",
+      "default": true,
+      "required": false
+    }
+  },
+  "privacy_policies": [
+    "https://www.otto.money/privacy-policy"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin"
+    ]
+  }
+}

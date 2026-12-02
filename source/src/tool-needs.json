@@ -1,0 +1,185 @@
+{
+ "_comment": "Which vault files each server-side tool reads (generated from the server's tool registry). The extension sends only these.",
+ "tools": {
+  "add_manual_sale": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "check_click": {
+   "needs": [],
+   "writes": false
+  },
+  "check_portal_step": {
+   "needs": [],
+   "writes": false
+  },
+  "compute_installment": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "confirm_no_payments": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "confirm_zero_cost": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "explain_line": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "explore_check": {
+   "needs": [],
+   "writes": false
+  },
+  "explore_start": {
+   "needs": [
+    "recipes/"
+   ],
+   "writes": false
+  },
+  "get_guide": {
+   "needs": [],
+   "writes": false
+  },
+  "get_policy_bundle": {
+   "needs": [],
+   "writes": false
+  },
+  "get_portal_recipe": {
+   "needs": [],
+   "writes": false
+  },
+  "get_recipe": {
+   "needs": [
+    "recipes/"
+   ],
+   "writes": false
+  },
+  "get_status": {
+   "needs": [
+    ""
+   ],
+   "writes": false
+  },
+  "ingest_extracted_statement": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "ingest_fund_lots": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "ingest_parsed_document": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "ingest_parsed_statement": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "model_read_consent": {
+   "needs": [
+    "consent.json"
+   ],
+   "writes": true
+  },
+  "read_unparsed_document": {
+   "needs": [
+    "consent.json"
+   ],
+   "writes": false
+  },
+  "record_payment": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "remove_manual_sale": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "remove_payment": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "render_outputs": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "report_step": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "review_official_records": {
+   "needs": [
+    ""
+   ],
+   "writes": false
+  },
+  "save_learned_recipe": {
+   "needs": [
+    "recipes/"
+   ],
+   "writes": true
+  },
+  "set_broker_none": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "set_other_income": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "set_profile": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "setup_vault": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "skip_stage": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "wb-advance-tax-extension",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "description": "Source of the Wealth Beacon Advance Tax plugin's MCP server (plugin/server/index.js).",
+  "scripts": {
+    "build": "node build-release.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

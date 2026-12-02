@@ -1,0 +1,2 @@
+/** The short bootstrap the model is given on connection. The release ships no skill; the workflow itself comes from get_status. */
+export const BOOTSTRAP = "Use the Wealth Beacon Advance Tax extension. Call its `get_status` tool first, and again after every step. It returns\nthe standing rules (`playbook`) and the instructions for the step the user is at (`nextStep.instructions`). Follow them;\ndo not choose the order yourself. Never work out a tax figure yourself: only the tools do. If `get_status` says\n`sign_in`, call `sign_in`.";

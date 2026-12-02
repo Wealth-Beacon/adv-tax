@@ -1,0 +1,13 @@
+{
+  "name": "wb-advance-tax",
+  "displayName": "Wealth Beacon Advance Tax",
+  "version": "0.1.2",
+  "description": "Work out your advance tax from your broker statements. Statements are read by Wealth Beacon and not kept there; your saved answers stay on this Mac.",
+  "author": {
+    "name": "Wealth Beacon"
+  },
+  "homepage": "https://www.otto.money",
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://www.otto.money/privacy-policy",
+  "termsOfServiceUrl": "https://www.otto.money/terms-of-services"
+}
