@@ -4,8 +4,9 @@ import { z } from "zod";
 import { Agent } from "./agent.ts";
 import { BOOTSTRAP } from "./bootstrap.ts";
 import { CLIENT_VERSION } from "./config.ts";
-import { devTools } from "./dev-tools.ts";
+import { devServer, devTools } from "./dev-tools.ts";
 import type { Clock } from "./files.ts";
+import { taxProfileTool } from "./tax-profile.ts";
 import { fundLotsTool } from "./fund-lots.ts";
 import { IrisError, irisErrorText } from "./iris.ts";
 import { LOCAL_FILE_TOOL_NAMES, localFileTools } from "./local-tools.ts";
@@ -60,6 +61,7 @@ export function buildTools(agent: Agent, clock?: Clock): ToolDef[] {
   tools.push({ ...toolMeta("get_status"), run: (args) => agent.getStatus(args, TOOL_NEEDS["get_status"] ?? [""]) });
   tools.push(...localFileTools(agent, clock));
   tools.push(fundLotsTool(agent, clock));
+  tools.push(taxProfileTool(agent, clock));
 
   // Development tools (dev-tools.ts); the release build has none.
   tools.push(...devTools(agent));
@@ -84,9 +86,14 @@ function failureText(e: unknown): string {
 }
 
 export function buildServer(agent: Agent): Server {
-  const tools = buildTools(agent);
+  // A development build may serve its own tool set instead (dev-tools.ts); a release never does.
+  const dev = devServer(agent);
+  const tools = dev?.tools ?? buildTools(agent);
   const byName = new Map(tools.map((t) => [t.name, t]));
-  const server = new Server({ name: "wb-advance-tax", version: CLIENT_VERSION }, { capabilities: { tools: {} }, instructions: BOOTSTRAP });
+  const server = new Server(
+    { name: dev?.name ?? "wb-advance-tax", version: CLIENT_VERSION },
+    { capabilities: { tools: {} }, instructions: dev?.instructions ?? BOOTSTRAP },
+  );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: tools.map((t) => ({

@@ -1,6 +1,8 @@
 export interface Output {
   text: string;
   isError: boolean;
+  /** Diagnostics for tests and measurements (market rounds, timings). Never sent to the model: only `text` is. */
+  meta?: Record<string, unknown>;
 }
 
 export interface ToolDef {

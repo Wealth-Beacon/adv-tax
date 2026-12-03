@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname } from "node:path";
 import { NO_EXPLORATION, PolicyUnavailable, type Agent } from "./agent.ts";
@@ -19,6 +20,7 @@ type Kind =
   | "wrong_report"
   | "unsupported_report"
   | "format_changed"
+  | "model_read_available"
   | "password_needed"
   | "wrong_password";
 
@@ -64,16 +66,20 @@ function statementType(path: string): StatementType {
 /** What a refusal from the parser means for the user. `declined` is set when no parser accepted the file as a statement. */
 function statementRefusal(e: IrisError): { out: Output; declined: boolean } | null {
   switch (e.code) {
+    case "password-required":
+      return { out: failure("password_needed", "Ask the user for this broker PDF's password, then retry ingest_statement."), declined: false };
+    case "wrong-password":
+      return { out: failure("wrong_password", "The supplied password did not open the broker PDF."), declined: false };
     case "wrong-report":
-      // A known broker's deliberate refusal (Zerodha's P&L, Groww's mutual fund report) is final: its message says what
+      // A known out-of-scope report (such as Groww's mutual fund report) is final: its message says what
       // to download. Only a file no parser recognised (a broker with no parser) may be read by the model.
       return e.modelRead
         ? { out: failure("unsupported_report", `${e.message} No tested parser reads this file: see get_guide topic statements-model-read.`), declined: true }
         : { out: failure("wrong_report", e.message), declined: false };
     case "format-changed":
-      return { out: failure("format_changed", `The file's layout has changed, so it can't be read safely: ${e.message}`), declined: true };
+      return { out: failure("format_changed", `The parser declined this layout: ${e.message} Follow get_guide topic statements-model-read or try the matching Excel export.`), declined: true };
     case "not-a-statement":
-      return { out: failure("invalid", "This file couldn't be read as a broker statement."), declined: true };
+      return { out: failure("invalid", "No deterministic parser could read this broker statement. Follow get_guide topic statements-model-read or try the matching Excel export."), declined: true };
     case "too-large":
       return { out: failure("invalid", e.message), declined: false };
     default:
@@ -92,11 +98,8 @@ function documentRefusal(e: IrisError): Output | null {
       return failure("wrong_password", "That password doesn't open the PDF. Check the PAN is in lower case and the date is ddmmyyyy.");
     case "wrong-report":
       return failure("wrong_report", e.message);
-    case "format-changed":
-      return failure("format_changed", `The document's layout has changed, so it can't be read safely: ${e.message}`);
-    case "not-a-statement":
     case "too-large":
-      return failure("invalid", "This file couldn't be read as a Form 26AS or an AIS.");
+      return failure("invalid", "This document exceeds the parser size limit. Use a smaller export.");
     default:
       return null;
   }
@@ -118,17 +121,23 @@ export function localFileTools(agent: Agent, clock: Clock = realClock): ToolDef[
     password: string | undefined,
     importTool: "ingest_parsed_statement" | "ingest_parsed_document",
     extra: Record<string, unknown>,
-    onRefusal: (e: IrisError, real: string) => Output | null,
+    onRefusal: (e: IrisError, raw: Buffer) => Output | null,
     real: string,
   ): Promise<Output> {
     return agent.withSession(async ({ jwt }) => {
       const raw = await readFile(real);
+      const previous = agent.declined.get(real);
+      if (importTool === "ingest_parsed_statement" && previous?.source === "official" &&
+          previous.sha256 === createHash("sha256").update(raw).digest("hex")) {
+        return failure("wrong_report", "This file was declined as an official document. Continue with ingest_tax_document.");
+      }
+      agent.declined.delete(real);
       let env: ParseEnvelope;
       try {
         env = await parseStatement(agent.iris, jwt, raw, fileType, password === undefined ? {} : { password });
       } catch (e) {
         if (e instanceof IrisError) {
-          const refused = onRefusal(e, real);
+          const refused = onRefusal(e, raw);
           if (refused) return refused;
         }
         throw e;
@@ -152,13 +161,20 @@ export function localFileTools(agent: Agent, clock: Clock = realClock): ToolDef[
     const pan = str(args, "pan");
     const out = await parsedImport(
       statementType(real),
-      undefined,
+      str(args, "password"),
       "ingest_parsed_statement",
       pan === undefined ? {} : { pan },
-      (e, r) => {
+      (e, raw) => {
         const refusal = statementRefusal(e);
         if (!refusal) return null;
-        if (refusal.declined) agent.declined.add(r);
+        if (refusal.declined) {
+          const sha256 = createHash("sha256").update(raw).digest("hex");
+          const prior = agent.declined.get(real);
+          if (prior?.source === "official" && prior.sha256 === sha256) {
+            return failure("wrong_report", "Use ingest_tax_document for this official document.");
+          }
+          agent.declined.set(real, { sha256, source: "statement" });
+        }
         return refusal.out;
       },
       real,
@@ -171,10 +187,16 @@ export function localFileTools(agent: Agent, clock: Clock = realClock): ToolDef[
   });
 
   const ingestTaxDocument = def("ingest_tax_document", async (args) => {
-    const real = await resolveAllowed(agent, str(args, "path") ?? "", ".pdf", "documents are read only from set folders");
+    const real = await resolveAllowed(agent, str(args, "path") ?? "", [".pdf", ".xls", ".xlsx"], "documents are read only from set folders");
     if (isOutput(real)) return real;
     const password = str(args, "password");
-    return parsedImport("pdf", password, "ingest_parsed_document", {}, (e) => documentRefusal(e), real);
+    return parsedImport(statementType(real), password, "ingest_parsed_document", {}, (e, raw) => {
+      if (e.code === "format-changed" || e.code === "not-a-statement" || (e.code === "wrong-report" && e.modelRead)) {
+        agent.declined.set(real, { sha256: createHash("sha256").update(raw).digest("hex"), source: "official" });
+        return failure("model_read_available", "The tax document was not imported. Follow get_guide topic official_records to offer a consent-based Claude read of this file. If the PDF cannot be read, offer the matching XLS or XLSX export.");
+      }
+      return documentRefusal(e);
+    }, real);
   });
 
   // --- finding what was just downloaded ----------------------------------------------------------------------------------
@@ -293,28 +315,31 @@ export function localFileTools(agent: Agent, clock: Clock = realClock): ToolDef[
 
   // --- the fallback: the model reads a document no parser supports ----------------------------------------------------------
 
-  const PARSER_FIRST = "Call ingest_statement on this file first: a tested parser is always tried before the model.";
+  const PARSER_FIRST = "Call ingest_statement on this file first for a broker statement, or ingest_tax_document for an official PDF.";
   /** Only a file a real parser declined may be read by the model, and only as base64 for one call. */
-  async function declinedFile(path: string): Promise<string | Output> {
+  async function declinedFile(path: string, brokerOnly = false): Promise<Buffer | Output> {
     const real = await resolveAllowed(agent, path, STATEMENT_EXTENSIONS);
     if (isOutput(real)) return real;
-    if (!agent.declined.has(real)) return failure("invalid", PARSER_FIRST);
+    const decline = agent.declined.get(real);
+    if (!decline || (brokerOnly && decline.source !== "statement")) return failure("invalid", PARSER_FIRST);
     if ((await stat(real)).size > 9 * 1024 * 1024) return failure("invalid", "That file is too large to read this way.");
-    return real;
+    const raw = await readFile(real);
+    if (createHash("sha256").update(raw).digest("hex") !== decline.sha256) return failure("invalid", PARSER_FIRST);
+    return raw;
   }
 
   const readUnparsed = def("read_unparsed_document", async (args) => {
-    const real = await declinedFile(str(args, "path") ?? "");
-    if (isOutput(real)) return real;
+    const raw = await declinedFile(str(args, "path") ?? "");
+    if (!Buffer.isBuffer(raw)) return raw;
     const { path: _path, ...rest } = args;
-    return agent.runRemote("read_unparsed_document", { ...rest, file_base64: (await readFile(real)).toString("base64") }, ["consent.json"]);
+    return agent.runRemote("read_unparsed_document", { ...rest, file_base64: raw.toString("base64") }, ["consent.json"]);
   });
 
   const ingestExtracted = def("ingest_extracted_statement", async (args) => {
-    const real = await declinedFile(str(args, "path") ?? "");
-    if (isOutput(real)) return real;
+    const raw = await declinedFile(str(args, "path") ?? "", true);
+    if (!Buffer.isBuffer(raw)) return raw;
     const { path: _path, ...rest } = args;
-    return agent.runRemote("ingest_extracted_statement", { ...rest, file_base64: (await readFile(real)).toString("base64") }, [""]);
+    return agent.runRemote("ingest_extracted_statement", { ...rest, file_base64: raw.toString("base64") }, [""]);
   });
 
   // --- the browser click policy: no vault file is read, so there is no reason for a round trip ---------------------

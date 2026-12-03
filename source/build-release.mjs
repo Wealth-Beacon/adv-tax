@@ -3,9 +3,13 @@
 // repository (`npm run build`), so the public source rebuilds the published bundle byte for byte.
 // Run on its own, the commit sent in the WB-Client header comes from WB_BUILD_COMMIT, else build-commit.txt.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+
+// The Claude plugin directory reads a file of code only up to 1 MiB and refuses a plugin that runs one it could not
+// read, so the release bundle must stay under it.
+export const MAX_BUNDLE_BYTES = 1024 * 1024;
 
 // A release has no development tools: src/dev-tools.release.ts stands in for src/dev-tools.ts, so the development
 // modules dev-tools.ts imports are not read at all.
@@ -13,6 +17,35 @@ const releaseTools = {
   name: "release-tools",
   setup(b) {
     b.onResolve({ filter: /^\.\/dev-tools\.ts$/ }, (args) => ({ path: resolve(args.resolveDir, "dev-tools.release.ts") }));
+  },
+};
+
+// zod's error messages in English only. zod bundles every language it has (about 40, a third of the bundle) through
+// its `locales` export; English is its default and nothing here picks another. Only the list of languages is cut:
+// zod's code is not changed.
+const zodEnglishOnly = {
+  name: "zod-english-only",
+  setup(b) {
+    b.onLoad({ filter: /[\\/]node_modules[\\/]zod[\\/]v4[\\/]locales[\\/]index\.js$/ }, (args) => ({
+      contents: 'export { default as en } from "./en.js";\n',
+      resolveDir: dirname(args.path),
+      loader: "js",
+    }));
+  },
+};
+
+// Our own JSON, embedded compactly: esbuild would otherwise print it as indented JavaScript (the tool manifest
+// alone grows from 59 to 86 KB). manifest.json keeps only `version`, the one field the server reads (config.ts).
+const compactJson = {
+  name: "compact-json",
+  setup(b) {
+    const manifest = resolve("manifest.json");
+    b.onLoad({ filter: /\.json$/ }, (args) => {
+      if (args.path.includes(`${sep}node_modules${sep}`)) return undefined;
+      const { _comment, ...data } = JSON.parse(readFileSync(args.path, "utf8"));
+      const value = args.path === manifest ? { version: data.version } : data;
+      return { contents: `export default JSON.parse(${JSON.stringify(JSON.stringify(value))});\n`, loader: "js" };
+    });
   },
 };
 
@@ -25,7 +58,7 @@ export async function buildRelease(commit, { write = true } = {}) {
     write,
     entryPoints: ["src/main.ts"],
     define: { WB_BUILD_COMMIT: JSON.stringify(commit) },
-    plugins: [releaseTools],
+    plugins: [releaseTools, zodEnglishOnly, compactJson],
     metafile: true,
     outfile: "server/index.js",
     bundle: true,
@@ -36,13 +69,17 @@ export async function buildRelease(commit, { write = true } = {}) {
     legalComments: "none",
     logLevel: write ? "info" : "silent",
   });
-  if (write) writeThirdPartyNotices(result.metafile.outputs["server/index.js"].inputs);
+  const { bytes, inputs } = result.metafile.outputs["server/index.js"];
+  if (bytes >= MAX_BUNDLE_BYTES) {
+    throw new Error(`server/index.js is ${bytes} bytes, over the plugin directory's 1 MiB (${MAX_BUNDLE_BYTES}) read limit`);
+  }
+  if (write) writeThirdPartyNotices(inputs);
   return result.metafile;
 }
 
 // The bundle drops the packages' license comments (legalComments: "none"), so their license texts ship in
 // server/THIRD_PARTY_NOTICES.md instead: one section per npm package that has code in the bundle.
-function writeThirdPartyNotices(inputs) {
+export function writeThirdPartyNotices(inputs) {
   const dirs = new Set();
   for (const [path, info] of Object.entries(inputs)) {
     const m = info.bytesInOutput > 0 && path.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//);

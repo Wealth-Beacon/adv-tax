@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "wb-advance-tax",
   "display_name": "Wealth Beacon Advance Tax",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Work out your advance tax from your broker statements. Statements are read by Wealth Beacon and not kept there; your saved answers stay on this Mac.",
   "author": {
     "name": "Wealth Beacon"
@@ -48,7 +48,11 @@
     },
     {
       "name": "ingest_statement",
-      "description": "Imports a Zerodha Tax P&L, a Groww stocks capital gains report or a Groww F&O or Commodities tax report (.xlsx) into the user's saved data on this Mac (the file is read by Wealth Bea"
+      "description": "Read a domestic or international broker P&L in XLS, XLSX, CSV or PDF. Offer consent-based reading for unsupported layouts."
+    },
+    {
+      "name": "get_otto_tax_profile",
+      "description": "Read the signed-in customer's age and annualized income for the tax profile and income steps."
     },
     {
       "name": "get_fund_lots",
@@ -140,7 +144,7 @@
     },
     {
       "name": "ingest_tax_document",
-      "description": "Imports Form 26AS (Annual Tax Statement) or the AIS (Annual Information Statement) PDF from the Income Tax portal into the user's saved data on this Mac, and checks every row against the document's ow"
+      "description": "Read an AIS or Form 26AS PDF, or an Excel export. Offer consent-based reading for unsupported layouts."
     },
     {
       "name": "review_official_records",
@@ -168,7 +172,7 @@
     },
     {
       "name": "read_unparsed_document",
-      "description": "Last resort for an .xlsx that ingest_statement refused (wrong_report, format_changed or invalid): returns its rows, masked and in pages, so you can read it yourself."
+      "description": "Reads masked rows after an eligible broker or tax document parser refusal and user consent."
     },
     {
       "name": "model_read_consent",
