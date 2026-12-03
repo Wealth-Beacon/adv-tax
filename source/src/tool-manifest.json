@@ -33,7 +33,7 @@
   {
    "name": "ingest_statement",
    "title": "Import a broker statement",
-   "description": "Imports a broker statement into the user's saved data on this Mac (the file is read by Wealth Beacon and not kept there): a Zerodha Tax P&L, an INDmoney Tax P&L Report, a Groww stocks capital gains report or a Groww F&O or Commodities tax report (.xlsx), or a foreign broker's statement: a Morgan Stanley (StockPlan Connect), E*Trade, Schwab, Merrill, Vanguard, Robinhood or DriveWealth statement (.pdf) or INDmoney's US order report (.xls) or an Interactive Brokers Activity Statement (.csv, with its Trades section; each sale's lots give the purchase dates and costs). Checks it is the right report, reads every sale and files it under the user's PAN. Foreign sales are converted to rupees at the SBI TT buying rate. Groww's stocks report and foreign statements carry no PAN: if the result is pan_needed, ask the user for their PAN and call again with it. Returns counts, section totals, warnings and a masked PAN only. Files are accepted only from the user's AdvanceTax folder or, if the user allows it, Downloads.",
+   "description": "Imports a broker statement into the user's saved data on this Mac (the file is read by Wealth Beacon and not kept there): a Zerodha Tax P&L, an INDmoney Tax P&L Report, a Groww stocks capital gains report or a Groww F&O or Commodities tax report (.xlsx), or a foreign broker's statement: a Morgan Stanley (StockPlan Connect), E*Trade, Schwab, Merrill, Vanguard, Robinhood or DriveWealth statement (.pdf) or INDmoney's US order report (.xls) or an Interactive Brokers Activity Statement (.csv, with its Trades section; each sale's lots give the purchase dates and costs). Checks it is the right report, reads every sale and files it under the user's PAN. Foreign sales are converted to rupees at the SBI TT buying rate. Groww's stocks report and foreign statements carry no PAN: if the result is pan_needed, ask the user for their PAN and call again with it. Returns counts, section totals, warnings and a masked PAN only. Files are accepted only from the user's AdvanceTax folder or, if the user allows it, Downloads. If a PDF fails, offer the same period’s detailed XLS/XLSX export for an Indian or overseas broker, then use the consent-based statements-model-read flow for unsupported layouts.",
    "inputSchema": {
     "properties": {
      "path": {
@@ -53,6 +53,10 @@
       "default": null,
       "description": "The user's PAN, only after a pan_needed result (the report has none). Never guess or reuse a PAN from elsewhere.",
       "title": "Pan"
+     },
+     "password": {
+      "type": "string",
+      "description": "For a protected PDF only, the password supplied by the user."
      }
     },
     "required": [
@@ -1746,11 +1750,11 @@
   {
    "name": "ingest_tax_document",
    "title": "Import Form 26AS or the AIS",
-   "description": "Imports Form 26AS (Annual Tax Statement) or the AIS (Annual Information Statement) PDF from the Income Tax portal into the user's saved data on this Mac, and checks every row against the document's own totals. Only the figures are kept, not the PDF. The AIS is password protected: if the result is password_needed, ask the user to type the password (their PAN in lower case followed by date of birth as ddmmyyyy) and call again with it. Never guess a password and never repeat it back. Returns counts, totals, payer tags (PAYER-01, not names) and a masked PAN only. The file is read by Wealth Beacon, which does not keep it; the password goes with it for that one read.",
+   "description": "Imports Form 26AS (Annual Tax Statement) or the AIS (Annual Information Statement) PDF from the Income Tax portal into the user's saved data on this Mac, and checks every row against the document's own totals. Only the figures are kept, not the PDF. The AIS is password protected: if the result is password_needed, ask the user to type the password (their PAN in lower case followed by date of birth as ddmmyyyy) and call again with it. Never guess a password and never repeat it back. Returns counts, totals, payer tags (PAYER-01, not names) and a masked PAN only. The file is read by Wealth Beacon, which does not keep it; the password goes with it for that one read. On model_read_available follow get_guide official_records to offer a consent-based read. Also accepts AIS .xls or .xlsx exports. Unsupported spreadsheets follow the same consent and official-records review as a declined PDF.",
    "inputSchema": {
     "properties": {
      "path": {
-      "description": "Absolute path to the .pdf file, e.g. /Users/me/Downloads/....pdf",
+      "description": "Absolute path to the official PDF, XLS or XLSX export.",
       "title": "Path",
       "type": "string"
      },
@@ -2157,12 +2161,16 @@
   {
    "name": "read_unparsed_document",
    "title": "Read a document no parser supports",
-   "description": "For a document no tested parser supports (a PDF with text, a CSV or an Excel file from a broker such as Morgan Stanley, IBKR, Angel One or Upstox) after ingest_statement refused it with unsupported_report, format_changed or invalid (not wrong_report: that one names the report to download): returns its rows, masked and in pages (a PDF is one sheet per page, one row per line), so you can read it yourself. This SENDS THE DOCUMENT'S CONTENTS, which include trades, to the model. Unless model_read_consent is all_documents, first ask the user, say what will be sent and why, offer 'this file only', 'all documents' or 'no', and call with user_confirmed_share true only after a clear yes. Then pass what you read to ingest_extracted_statement.",
+   "description": "For a document no tested parser supports (a PDF with text, a CSV or an Excel file from a broker such as Morgan Stanley, IBKR, Angel One or Upstox) after ingest_statement refused it with unsupported_report, format_changed or invalid (not wrong_report: that one names the report to download): returns its rows, masked and in pages (a PDF is one sheet per page, one row per line), so you can read it yourself. This SENDS THE DOCUMENT'S CONTENTS, which include trades, to the model. Unless model_read_consent is all_documents, first ask the user, say what will be sent and why, offer 'this file only', 'all documents' or 'no', and call with user_confirmed_share true only after a clear yes. For broker sales, pass what you read to ingest_extracted_statement. For an official PDF or Excel workbook refused by ingest_tax_document with model_read_available, follow get_guide official_records and propose figures for confirmation.",
    "inputSchema": {
     "properties": {
      "path": {
-      "description": "Absolute path to the file ingest_statement refused (.pdf, .csv, .xls or .xlsx)",
+      "description": "Absolute path to the declined broker statement or official document.",
       "title": "Path",
+      "type": "string"
+     },
+     "password": {
+      "description": "For a locked PDF only, the password supplied by the user for this read",
       "type": "string"
      },
      "user_confirmed_share": {
@@ -2501,6 +2509,10 @@
       "default": null,
       "description": "Only when no one is set up yet; otherwise the person already set up is used",
       "title": "Pan"
+     },
+     "password": {
+      "type": "string",
+      "description": "For a protected PDF only, the password supplied by the user."
      }
     },
     "required": [

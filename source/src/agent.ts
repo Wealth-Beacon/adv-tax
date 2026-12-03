@@ -66,7 +66,7 @@ export class Agent {
   readonly tokens: TokenStore;
   readonly vault: Vault;
   /** Real paths of files the parsers declined. Only these may be read by the model (the fallback). */
-  readonly declined = new Set<string>();
+  readonly declined = new Map<string, { sha256: string; source: "statement" | "official" }>();
   /** Explore sessions' state, held here so the server stays stateless. */
   readonly sessions = new Map<string, Record<string, unknown>>();
   private readonly open: Opener;

@@ -1,1 +1,1 @@
-export { devTools } from "./dev-tools.release.ts";
+export * from "./dev-tools.release.ts";

@@ -132,6 +132,20 @@ export class Vault {
     return Object.fromEntries(Object.entries(files).filter(([path]) => !isLocalOnly(path)));
   }
 
+  /** Fail closed if the vault has no unambiguous taxpayer. Read only person metadata. */
+  async soleTaxpayerHash(): Promise<string | null> {
+    const root = join(this.dir, "files");
+    const dirs = await readdir(root, { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return [];
+      throw e;
+    });
+    const people = dirs.filter((d) => d.isDirectory() && /^[A-Z]{5}xxxx[A-Z]$/.test(d.name));
+    if (people.length !== 1) return null;
+    const person = await this.readJson<{ panSha256?: string }>(join(root, people[0]!.name, "person.json"));
+    const hash = person?.panSha256;
+    return typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash) ? hash : null;
+  }
+
   /** Applies the changes in a server reply. A path under a local-only prefix refuses the whole reply, like a path outside the vault. */
   async applyRemoteChanges(changes: Record<string, string | null>): Promise<void> {
     if (Object.keys(changes).some(touchesLocalOnly)) throw new BadVaultPath();
