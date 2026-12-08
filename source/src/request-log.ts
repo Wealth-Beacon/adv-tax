@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -27,14 +28,12 @@ export function newRequestId(): string {
 }
 
 /**
- * Keeps the last requests in memory (for the diagnostics tool) and, when given a file, appends each as a JSON line.
- * The file holds one generation of history: past 1 MB it moves to `<file>.1`, replacing the one before. Writing is
- * best effort; a failure never fails the request.
+ * Appends JSON lines to a file (mode 0600, folder 0700). The file holds one generation of history: past `maxBytes` it
+ * moves to `<file>.1`, replacing the one before. Writing is best effort; a failure never reaches the caller.
  */
-export class RequestLog {
+export class JsonLinesFile<T> {
   private readonly file: string | undefined;
   private readonly maxBytes: number;
-  private readonly recent: RequestRecord[] = [];
   private writing: Promise<void> = Promise.resolve();
   /** The log folder has been made by this process; cleared after a failed write, so a deleted folder is made again. */
   private dirMade = false;
@@ -44,9 +43,7 @@ export class RequestLog {
     this.maxBytes = maxBytes;
   }
 
-  record(r: RequestRecord): void {
-    this.recent.push(r);
-    if (this.recent.length > RECENT) this.recent.shift();
+  write(r: T): void {
     const file = this.file;
     if (!file) return;
     this.writing = this.writing
@@ -56,17 +53,12 @@ export class RequestLog {
       });
   }
 
-  /** The most recent requests, newest last. */
-  last(): RequestRecord[] {
-    return [...this.recent];
-  }
-
   /** Resolves when every record so far has been written (tests). */
   flushed(): Promise<void> {
     return this.writing;
   }
 
-  private async append(file: string, r: RequestRecord): Promise<void> {
+  private async append(file: string, r: T): Promise<void> {
     if (!this.dirMade) {
       await mkdir(dirname(file), { recursive: true, mode: 0o700 });
       this.dirMade = true;
@@ -74,5 +66,34 @@ export class RequestLog {
     const size = await stat(file).then((s) => s.size).catch(() => 0);
     if (size > this.maxBytes) await rename(file, `${file}.1`);
     await appendFile(file, JSON.stringify(r) + "\n", { mode: 0o600 });
+  }
+}
+
+/** The WealthBeacon requests made while one tool call runs (see tool-log.ts); RequestLog adds each request's id. */
+export const callRequests = new AsyncLocalStorage<Set<string>>();
+
+/** Keeps the last requests in memory (for the diagnostics tool) and, when given a file, appends each as a JSON line. */
+export class RequestLog {
+  private readonly out: JsonLinesFile<RequestRecord>;
+  private readonly recent: RequestRecord[] = [];
+
+  constructor(file?: string, maxBytes = MAX_FILE_BYTES) {
+    this.out = new JsonLinesFile(file, maxBytes);
+  }
+
+  record(r: RequestRecord): void {
+    this.recent.push(r);
+    if (this.recent.length > RECENT) this.recent.shift();
+    if (r.requestId) callRequests.getStore()?.add(r.requestId);
+    this.out.write(r);
+  }
+
+  /** The most recent requests, newest last. */
+  last(): RequestRecord[] {
+    return [...this.recent];
+  }
+
+  flushed(): Promise<void> {
+    return this.out.flushed();
   }
 }

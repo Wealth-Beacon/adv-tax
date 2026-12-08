@@ -73,6 +73,13 @@ export async function buildRelease(commit, { write = true } = {}) {
   if (bytes >= MAX_BUNDLE_BYTES) {
     throw new Error(`server/index.js is ${bytes} bytes, over the plugin directory's 1 MiB (${MAX_BUNDLE_BYTES}) read limit`);
   }
+  // The plugin directory refuses a plugin whose code reads the environment and talks to a server
+  // (MCP_FORWARDS_CREDENTIAL_ENV): it takes any environment read for a credential that may be sent away. A release
+  // takes its settings from command-line arguments only (configFromArgs, src/config.ts).
+  const text = write ? readFileSync("server/index.js", "utf8") : result.outputFiles[0].text;
+  if (/process\s*\.\s*env\b/.test(text)) {
+    throw new Error("server/index.js reads process.env: a release must not read the environment (see configFromArgs in src/config.ts)");
+  }
   if (write) writeThirdPartyNotices(inputs);
   return result.metafile;
 }

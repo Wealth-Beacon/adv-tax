@@ -1,6 +1,12 @@
 {
  "_comment": "Which vault files each server-side tool reads (generated from the server's tool registry). The extension sends only these.",
  "tools": {
+  "add_income_entries": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
   "add_manual_sale": {
    "needs": [
     ""
@@ -110,6 +116,12 @@
    "writes": false
   },
   "record_payment": {
+   "needs": [
+    ""
+   ],
+   "writes": true
+  },
+  "remove_income_entry": {
    "needs": [
     ""
    ],

@@ -7,8 +7,8 @@ export function devTools(_agent: Agent): ToolDef[] {
   return [];
 }
 
-/** A release uses the config from the environment (config.ts). */
-export function devConfig(): Config | undefined {
+/** A release takes its config from command-line arguments only, never the environment (configFromArgs, config.ts). */
+export function devConfig(_argv: readonly string[]): Config | undefined {
   return undefined;
 }
 

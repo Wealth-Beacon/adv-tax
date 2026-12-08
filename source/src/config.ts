@@ -48,7 +48,51 @@ export function checkBaseUrl(url: string): string {
   throw new InvalidBaseUrl("The Wealth Beacon API URL must use https (or http to 127.0.0.1 for development).");
 }
 
-export function configFromEnv(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): Config {
+/** WB_* settings by name. */
+export type Settings = Record<string, string | undefined>;
+
+/** The command-line arguments a release takes (`--name=value`) and the setting each one sets. */
+const ARG_SETTINGS: Record<string, string> = {
+  "--base-url": "WB_BASE_URL",
+  "--data-dir": "WB_DATA_DIR",
+  "--downloads-dir": "WB_DOWNLOADS_DIR",
+  "--inbox-dir": "WB_INBOX_DIR",
+  "--reports-dir": "WB_REPORTS_DIR",
+  "--use-downloads": "WB_USE_DOWNLOADS",
+  "--device-name": "WB_DEVICE_NAME",
+};
+
+/** Reads `--name=value` arguments. Anything else, and an empty or unexpanded (`${...}`) value, is refused, so a
+ * mistyped test or install fails instead of quietly running against prod. */
+export function settingsFromArgs(argv: readonly string[]): Settings {
+  const settings: Settings = {};
+  for (const arg of argv) {
+    const eq = arg.indexOf("=");
+    const name = eq > 0 ? ARG_SETTINGS[arg.slice(0, eq)] : undefined;
+    if (!name) throw new Error(`Unknown argument ${arg}. The server takes ${Object.keys(ARG_SETTINGS).map((a) => `${a}=…`).join(", ")}.`);
+    const value = arg.slice(eq + 1);
+    if (!value || value.startsWith("${")) throw new Error(`${arg.slice(0, eq)} needs a value: got "${value}".`);
+    settings[name] = value;
+  }
+  return settings;
+}
+
+/**
+ * The release's config (main.ts): the defaults, changed only by command-line arguments (a test points it at a stub
+ * server; the plugin's .mcp.json passes none). It never reads the environment, so the release bundle has no
+ * `process.env` (the plugin directory reads an environment read as a credential that may be sent away);
+ * build-release.mjs refuses a bundle that has one.
+ */
+export function configFromArgs(argv: readonly string[], home: string = homedir()): Config {
+  return configFromSettings(settingsFromArgs(argv), home);
+}
+
+/** Development builds (dev-tools.ts): WB_* from the environment, with command-line arguments over them. */
+export function configFromEnv(env: NodeJS.ProcessEnv = process.env, home: string = homedir(), argv: readonly string[] = []): Config {
+  return configFromSettings({ ...env, ...settingsFromArgs(argv) }, home);
+}
+
+function configFromSettings(env: Settings, home: string): Config {
   // An mcpb passes an unset optional setting through as an empty string or an unexpanded placeholder.
   const set = (v: string | undefined) => (v && !v.startsWith("${") ? v : undefined);
   return {

@@ -10,6 +10,7 @@ import { taxProfileTool } from "./tax-profile.ts";
 import { fundLotsTool } from "./fund-lots.ts";
 import { IrisError, irisErrorText } from "./iris.ts";
 import { LOCAL_FILE_TOOL_NAMES, localFileTools } from "./local-tools.ts";
+import { ToolLog, outputErrorCode } from "./tool-log.ts";
 import { own } from "./own.ts";
 import { INTERNAL_TOOLS, manifestNames, TOOL_NEEDS, toolMeta } from "./remote-tools.ts";
 import { jsonOutput, type Output, type ToolDef } from "./tool-types.ts";
@@ -34,7 +35,8 @@ export function buildTools(agent: Agent, clock?: Clock): ToolDef[] {
       "diagnostics",
       "Report the extension's version and build, what it runs on (Node path and version, platform), whether it can read " +
         "its folders, and its last requests to Wealth Beacon with their reference ids. When the user reports a problem, " +
-        "give them the version and the reference id of the failed request to send to support.",
+        "give them the version and the reference id of the failed request to send to support, and ask them to attach the " +
+        "requestLog and toolLog files it names.",
       {},
       () => agent.diagnostics(),
     ),
@@ -85,10 +87,10 @@ function failureText(e: unknown): string {
   return "Something went wrong. Try again.";
 }
 
-export function buildServer(agent: Agent): Server {
+export function buildServer(agent: Agent, toolLog: ToolLog = new ToolLog(), extraTools: ToolDef[] = []): Server {
   // A development build may serve its own tool set instead (dev-tools.ts); a release never does.
   const dev = devServer(agent);
-  const tools = dev?.tools ?? buildTools(agent);
+  const tools = [...(dev?.tools ?? buildTools(agent)), ...extraTools];
   const byName = new Map(tools.map((t) => [t.name, t]));
   const server = new Server(
     { name: dev?.name ?? "wb-advance-tax", version: CLIENT_VERSION },
@@ -109,7 +111,12 @@ export function buildServer(agent: Agent): Server {
     const tool = byName.get(request.params.name);
     if (!tool) return { isError: true, content: [{ type: "text" as const, text: "There is no such tool." }] };
     try {
-      const out: Output = await tool.run((request.params.arguments ?? {}) as Record<string, unknown>);
+      // The one place every tool call passes through: each is logged to logs/tools.log (names, timings, codes only).
+      const out: Output = await toolLog.run(
+        tool.name,
+        () => tool.run((request.params.arguments ?? {}) as Record<string, unknown>),
+        (o) => (o.isError ? outputErrorCode(o.text) : undefined),
+      );
       return { isError: out.isError, content: [{ type: "text" as const, text: out.text }] };
     } catch (e) {
       return { isError: true, content: [{ type: "text" as const, text: failureText(e) }] };
