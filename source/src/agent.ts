@@ -380,7 +380,10 @@ export class Agent {
       inboxDir: this.config.inboxDir,
       inbox: await probe(this.config.inboxDir),
       reportsDir: this.config.reportsDir,
+      // Ask the user for both files: requests.log (each request to Wealth Beacon) and tools.log (each tool call, with
+      // the ids of the requests it made).
       requestLog: join(this.config.dataDir, "logs", "requests.log"),
+      toolLog: join(this.config.dataDir, "logs", "tools.log"),
       // The last requests to Wealth Beacon (route, id, status, ms; status 0 = unreachable). Support finds a request
       // in the server logs by its requestId.
       recentRequests: this.iris.log.last(),

@@ -842,6 +842,233 @@
    }
   },
   {
+   "name": "add_income_entries",
+   "title": "Add up income or TDS lines into one figure",
+   "description": "Saves income or TDS that comes as several lines, and adds them up for you: TDS lines from the AIS or TIS, dividends from many payers, interest from several banks, a figure so far plus what the user expects for the rest of the year, or TCS (save TCS under other_tds, noting it is TCS). Never add the lines yourself or ask the user to: pass each line exactly as printed or said, with a short note naming what it is and where it is from (a payer tag, page or row). A line in US dollars (a foreign dividend) needs the date it was paid; the tool converts it at the SBI rate for the month before. If the item already has a figure, the tool refuses and lists it: lines that are the same money again (the TIS after the AIS, a newer so-far total) go with replace true, so nothing is counted twice; different money goes with add_to_saved true; when unsure, ask the user. A line given twice with the same amount and note is not added again, so give two genuinely identical lines different notes. basis 'actual' is for lines read from a document; 'forecast' is the user's estimate: show it, ask, and only if they agree send it with approved true. A figure counts as a whole, so a forecast line the user has not agreed to is refused while actual lines are saved. One waiting alone is approved with approved true and no entries, or taken out with remove_income_entry. Returns the total and the numbered lines; read the total and the line count back. remove_income_entry takes a wrong line out by its number.",
+   "inputSchema": {
+    "$defs": {
+     "IncomeEntryArg": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "description": "The line's amount exactly as printed or said, e.g. 2450 or 2,450.50",
+        "maxLength": 20,
+        "title": "Amount",
+        "type": "string"
+       },
+       "note": {
+        "description": "What the line is and where it is from, e.g. 'AIS: TDS on dividend, PAYER-03' or 'user: further dividends expected to March'. Give two identical lines different notes.",
+        "maxLength": 120,
+        "minLength": 1,
+        "title": "Note",
+        "type": "string"
+       },
+       "currency": {
+        "default": "INR",
+        "description": "INR, or USD for a foreign dividend or interest paid in dollars",
+        "enum": [
+         "INR",
+         "USD"
+        ],
+        "title": "Currency",
+        "type": "string"
+       },
+       "on": {
+        "anyOf": [
+         {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Date paid or credited, YYYY-MM-DD. Needed for USD: the SBI rate for the month before is used",
+        "title": "On"
+       }
+      },
+      "required": [
+       "amount",
+       "note"
+      ],
+      "title": "IncomeEntryArg",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "item": {
+      "enum": [
+       "salary",
+       "salary_tds",
+       "interest",
+       "rent",
+       "dividends",
+       "other_tds"
+      ],
+      "title": "Item",
+      "type": "string"
+     },
+     "entries": {
+      "description": "The lines to add, as given. Empty: approve only",
+      "items": {
+       "$ref": "#/$defs/IncomeEntryArg"
+      },
+      "maxItems": 60,
+      "title": "Entries",
+      "type": "array"
+     },
+     "basis": {
+      "default": "actual",
+      "enum": [
+       "actual",
+       "forecast"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "approved": {
+      "default": false,
+      "description": "The user agreed to these forecast lines. With no entries: approve the saved ones",
+      "title": "Approved",
+      "type": "boolean"
+     },
+     "replace": {
+      "default": false,
+      "description": "The lines given become the whole figure, dropping what was saved for the item",
+      "title": "Replace",
+      "type": "boolean"
+     },
+     "add_to_saved": {
+      "default": false,
+      "description": "The item already has a figure and these lines are more parts of it, not the same money again",
+      "title": "Add To Saved",
+      "type": "boolean"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up.",
+      "title": "Person"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2026-27. Defaults to this year.",
+      "title": "Tax Year"
+     }
+    },
+    "required": [
+     "item"
+    ],
+    "title": "add_income_entries_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": false
+   }
+  },
+  {
+   "name": "remove_income_entry",
+   "title": "Take one line out of an added-up figure",
+   "description": "Takes one line out of a figure built with add_income_entries, by the line's number as add_income_entries listed it, and saves the new total. Numbers shift after each removal, so also pass the line's amount: a stale number is refused. Use it when a line was wrong or counted twice.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "item": {
+      "enum": [
+       "salary",
+       "salary_tds",
+       "interest",
+       "rent",
+       "dividends",
+       "other_tds"
+      ],
+      "title": "Item",
+      "type": "string"
+     },
+     "number": {
+      "description": "The line's number, as add_income_entries listed it",
+      "minimum": 1,
+      "title": "Number",
+      "type": "integer"
+     },
+     "amount": {
+      "anyOf": [
+       {
+        "maxLength": 20,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The line's amount, as listed: the removal is refused if the number moved",
+      "title": "Amount"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Masked PAN such as ABCPX••••X. Only needed when more than one person is set up.",
+      "title": "Person"
+     },
+     "tax_year": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]{4}-[0-9]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Tax year such as 2026-27. Defaults to this year.",
+      "title": "Tax Year"
+     }
+    },
+    "required": [
+     "item",
+     "number"
+    ],
+    "title": "remove_income_entry_toolArguments",
+    "type": "object"
+   },
+   "annotations": {
+    "read_only_hint": false,
+    "destructive_hint": true,
+    "idempotent_hint": false,
+    "open_world_hint": false
+   }
+  },
+  {
    "name": "setup_vault",
    "title": "Set up the person for this tax run",
    "description": "Creates the person in the user's saved data on this Mac from the PAN the user gives, so the run can begin before any statement is imported. Only the masked form and a hash are kept; the PAN is never stored or returned. Use it when get_status says nobody is set up and the user has given their PAN. Never guess or reuse a PAN, and never repeat it back.",
